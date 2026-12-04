@@ -15,6 +15,7 @@ const HEARTBEAT_MS = 25_000
 let topicPromise = null
 let cachedTopic = ''
 let nextRef = 1
+const subscriptions = new Map()
 
 async function firebaseAuthorization() {
   const user = await ensureSignedIn()
@@ -171,11 +172,16 @@ function connectSocket(state) {
     if (message?.topic !== `realtime:${state.topic}` || message?.event !== 'broadcast') return
     const broadcast = message?.payload || {}
     if (broadcast?.event !== 'study_changed') return
-    state.onChange(broadcast?.payload && typeof broadcast.payload === 'object' ? broadcast.payload : {})
+    const payload = broadcast?.payload && typeof broadcast.payload === 'object' ? broadcast.payload : {}
+    for (const listener of [...state.listeners]) {
+      if (!state.listeners.has(listener)) continue
+      try { listener.onChange(payload) } catch (error) { console.error('S-Hub study realtime listener failed:', error) }
+    }
   })
 
   socket.addEventListener('close', () => {
-    if (state.socket === socket) state.socket = null
+    if (state.socket !== socket) return
+    state.socket = null
     if (state.heartbeatTimer) window.clearInterval(state.heartbeatTimer)
     state.heartbeatTimer = 0
     if (!state.stopped) scheduleReconnect(state)
@@ -186,35 +192,39 @@ function connectSocket(state) {
   })
 }
 
-function startSubscription(topic, onChange) {
-  const state = {
-    topic,
-    onChange,
-    socket: null,
-    joinRef: 0,
-    heartbeatTimer: 0,
-    reconnectTimer: 0,
-    reconnectAttempt: 0,
-    stopped: false,
+function acquireSubscription(topic, onChange) {
+  let state = subscriptions.get(topic)
+  if (!state) {
+    state = {
+      topic,
+      listeners: new Set(),
+      socket: null,
+      joinRef: 0,
+      heartbeatTimer: 0,
+      reconnectTimer: 0,
+      reconnectAttempt: 0,
+      stopped: false,
+    }
+    subscriptions.set(topic, state)
+    connectSocket(state)
   }
-  connectSocket(state)
-  return state
+  // Each acquisition has its own identity, even for identical callbacks.
+  const listener = { onChange }
+  state.listeners.add(listener)
+  return () => {
+    if (!state.listeners.delete(listener) || state.listeners.size) return
+    if (subscriptions.get(topic) === state) subscriptions.delete(topic)
+    stopSocketState(state)
+  }
 }
 
-export async function subscribePreviewStudyRealtime(onClassChange, onSchoolChange = () => {}) {
+export async function subscribePreviewStudyRealtime(onClassChange, onSchoolChange) {
   if (typeof onClassChange !== 'function' || typeof window === 'undefined' || typeof WebSocket === 'undefined') return () => {}
   const classTopic = await loadRealtimeTopic()
   const schoolTopic = currentSchoolStudyTopic()
-  // Each caller owns its own sockets. The Study page and the global unread
-  // controller therefore coexist instead of replacing one another.
-  const localStates = [
-    startSubscription(classTopic, onClassChange),
-    startSubscription(schoolTopic, typeof onSchoolChange === 'function' ? onSchoolChange : () => {}),
-  ]
-  let stopped = false
-  return () => {
-    if (stopped) return
-    stopped = true
-    localStates.forEach(stopSocketState)
-  }
+  // Unread and Study share the class channel; only school consumers acquire
+  // the school channel. A socket lives until its last listener unsubscribes.
+  const releases = [acquireSubscription(classTopic, onClassChange)]
+  if (typeof onSchoolChange === 'function') releases.push(acquireSubscription(schoolTopic, onSchoolChange))
+  return () => releases.forEach((release) => release())
 }

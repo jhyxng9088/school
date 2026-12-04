@@ -37,6 +37,11 @@ jobs:
       - name: Install production app dependencies
         run: npm ci
 
+      - name: Audit frontend dependencies (report only)
+        continue-on-error: true
+        run: |
+          npm audit --json > frontend-npm-audit.json
+
       - name: Test production app
         run: npm test
 
@@ -67,9 +72,31 @@ jobs:
       - name: Build production app
         run: npm run build
 
+      - name: Setup Node for production backend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install production backend dependencies
         working-directory: push-backend-v2
         run: npm ci
+
+      - name: Audit backend dependencies (report only)
+        working-directory: push-backend-v2
+        continue-on-error: true
+        run: |
+          npm audit --json > backend-npm-audit.json
+
+      - name: Upload dependency audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-reports
+          path: |
+            frontend-npm-audit.json
+            push-backend-v2/backend-npm-audit.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Test production backend
         working-directory: push-backend-v2
