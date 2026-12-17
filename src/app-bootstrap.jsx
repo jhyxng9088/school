@@ -9,6 +9,7 @@ import {
   saveStudentProfile,
 } from './school-sync.js'
 import { StudentSetup } from './student-setup.jsx'
+import { isPickleEntry } from './pickle-entry.js'
 import { recoverStudentAuthForProfile } from './student-auth-migration.js'
 
 const INSTALL_DONE_KEY = 'school.installGuideDone'
@@ -56,6 +57,8 @@ function refreshExistingServiceWorker() {
 
 function LaunchReady() {
   useEffect(() => {
+    // A browser user may stay on school setup past the stale-shell timeout.
+    if (isPickleEntry) markMainAppMounted()
     launchProgress(.9)
     let secondFrame = null
     const firstFrame = window.requestAnimationFrame(() => {
@@ -183,7 +186,8 @@ refreshExistingServiceWorker()
 prepareClientDataGeneration()
 launchProgress(.32)
 
-const standalone = isStandalone()
+const installed = isStandalone()
+const standalone = installed || isPickleEntry
 const profile = readStudentProfile()
 launchProgress(.38)
 const previousProfileSignature = profileSignature(profile)
@@ -192,7 +196,7 @@ const schoolSelectionComplete = hasExplicitSchoolSelection()
 // If this page is already running as an installed PWA, installation itself is
 // the confirmation. Mark the legacy guide complete before deciding which first
 // screen owns the session so new users cannot fall through to the old setup.
-if (standalone && localStorage.getItem(INSTALL_DONE_KEY) !== 'true') {
+if (installed && localStorage.getItem(INSTALL_DONE_KEY) !== 'true') {
   localStorage.setItem(INSTALL_DONE_KEY, 'true')
 }
 

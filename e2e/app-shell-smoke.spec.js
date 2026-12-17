@@ -213,3 +213,35 @@ test('performance expires at 23:00 KST, stays gone on reload, and the next gener
   const retained = await page.evaluate(() => JSON.parse(localStorage.getItem('school.sharedTodos.v1.class-15') || '[]').some((todo) => todo.id === 'performance-e2e'))
   expect(retained).toBe(true)
 })
+
+test('pickle skips only the install guide, without marking a browser as installed', async ({ page }) => {
+  await isolateProductionNetwork(page)
+  await page.goto('pickle')
+  await expect(page.locator('.school-search-field input')).toBeVisible()
+  await expect(page.locator('.install-steps')).toHaveCount(0)
+  await expect(page.locator('link[rel="manifest"]')).toHaveJSProperty(
+    'href', new URL('/school/manifest.webmanifest?v=22', page.url()).href,
+  )
+  expect(await page.evaluate(() => localStorage.getItem('school.installGuideDone'))).toBeNull()
+  await page.goto('index.html')
+  await expect(page.locator('.install-steps')).toBeVisible()
+  await page.goto('./?pickle')
+  await expect(page.locator('.install-steps')).toBeVisible()
+})
+
+test('pickle with a configured browser profile enters the app, not the guide', async ({ page }) => {
+  await isolateProductionNetwork(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('school.clientDataGeneration', '2')
+    localStorage.setItem('school.studentProfile.v1', JSON.stringify({
+      name: 'E2E Student', classNumber: 15, studentNumber: 1, grade: 2,
+      officeCode: 'J10', schoolCode: '7530093', schoolName: '수지고등학교',
+      schoolKind: '고등학교', regionName: '경기도',
+    }))
+  })
+  await page.goto('pickle/')
+  await expectAppShell(page)
+  expect(await page.evaluate(() => localStorage.getItem('school.installGuideDone'))).toBeNull()
+  await page.goto('index.html')
+  await expect(page.locator('.install-steps')).toBeVisible()
+})
