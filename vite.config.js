@@ -164,6 +164,19 @@ function politeCopyPlugin() {
 }
 
 export default defineConfig({
-  plugins: [dayportV2FeaturePlugin(), politeCopyPlugin(), react()],
+  plugins: [
+    dayportV2FeaturePlugin(), politeCopyPlugin(), react(),
+    {
+      // Pages resolves /school/pickle to this directory without a global SPA fallback.
+      name: 'school-pickle-entry',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const shell = bundle['index.html']
+        if (shell?.type === 'asset') {
+          this.emitFile({ type: 'asset', fileName: 'pickle/index.html', source: shell.source })
+        }
+      },
+    },
+  ],
   base: '/school/',
 })

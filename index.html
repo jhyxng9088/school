@@ -2,6 +2,7 @@
 <html lang="ko" style="background-color:#000000">
   <head>
     <meta charset="UTF-8" />
+    <base href="%BASE_URL%" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta id="shub-theme-color" name="theme-color" content="#000000" />
@@ -381,7 +382,7 @@
           if (recoveryAlreadyAttempted) return
 
           const recoverStaleLaunchShell = async () => {
-            const appScope = new URL('./', window.location.href).href
+            const appScope = new URL('./', document.baseURI).href
 
             if ('serviceWorker' in navigator) {
               try {

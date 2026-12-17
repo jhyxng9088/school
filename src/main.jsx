@@ -50,6 +50,7 @@ import { useHomeMealPriority } from './home-meal-priority.js'
 import { ThemeSettingsIsland } from './theme-settings-entry.jsx'
 import { installThemePreferenceSync } from './theme-sync.js'
 import { StudentSetup } from './student-setup.jsx'
+import { isPickleEntry } from './pickle-entry.js'
 import { nextOpenSchoolDate, schoolClosureForDate } from './school-day-status.js'
 
 const INSTALL_DONE_KEY = 'school.installGuideDone'
@@ -1658,7 +1659,8 @@ function App() {
   const [installDone, setInstallDone] = useState(() => localStorage.getItem(INSTALL_DONE_KEY) === 'true')
   const standalone = isStandalone()
   const legacyName = localStorage.getItem(USER_NAME_KEY) || ''
-  const appShellOwnsLaunch = standalone && installDone && Boolean(profile)
+  const showInstallGuide = !isPickleEntry && (!standalone || !installDone)
+  const appShellOwnsLaunch = !showInstallGuide && Boolean(profile)
 
   useEffect(() => {
     window.__shubLaunch?.progress?.(.86)
@@ -1690,7 +1692,7 @@ function App() {
     setProfile(saved)
   }
 
-  if (!standalone || !installDone) {
+  if (showInstallGuide) {
     return <InstallGuide standalone={standalone} onDone={completeInstallGuide} />
   }
   if (!profile) return <StudentSetup initialName={legacyName} onSave={saveProfile} />
